@@ -1,0 +1,26 @@
+
+
+select  ooha.ORDER_NUMBER,  ooha.ORDERED_DATE, 
+hca.ACCOUNT_NUMBER, hca.ACCOUNT_NAME,
+oola.ORDERED_ITEM Item_Code,  msi.DESCRIPTION, ffv_cvrtype.DESCRIPTION Crv_Type, 
+oola.flow_status_code Line_Type, oola.ORDERED_QUANTITY Order_Qty
+ from OE_ORDER_HEADERS_ALL ooha, OE_ORDER_LINES_ALL oola, HZ_CUST_ACCOUNTS hca,
+ MTL_ITEM_CATEGORIES_V mic,mtl_system_items_kfv msi ,
+ fnd_flex_values_vl ffv_cvrtype
+where  
+    1=1
+    and msi.INVENTORY_ITEM_ID = oola.INVENTORY_ITEM_ID
+    and msi.INVENTORY_ITEM_ID = mic.INVENTORY_ITEM_ID
+  and mic.Organization_id = 84
+  and msi.ORGANIZATION_ID = 83   
+ and MIC.CATEGORY_SET_NAME = 'Proc_Item_Category_Set'
+ 
+ and mic.SEGMENT7 = ffv_cvrtype.FLEX_VALUE
+ and ffv_cvrtype.FLEX_VALUE_SET_ID = 1017053
+
+    and ooha.HEADER_ID = oola.HEADER_ID
+    and ooha.ORG_ID = oola.ORG_ID 
+    and ooha.sold_to_org_id = hca.CUST_ACCOUNT_ID
+      and oola.flow_status_code  not in ('CLOSED','CANCELLED')
+    and   ooha.ORDERED_DATE between p_start_date AND  p_end_date
+    Order by 2,1

@@ -1,0 +1,33 @@
+# ── Credentials & Environment ────────────────────────────────
+.env
+*.env
+
+# ── Excel Data Files (runtime data, not code) ────────────────
+exports/*.xlsx
+exports/*.csv
+
+# ── Python cache ─────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyo
+
+# ── Virtual environments ──────────────────────────────────────
+.venv/
+venv/
+env/
+
+# ── UV ────────────────────────────────────────────────────────
+.python-version
+
+# ── OS / Editor ───────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+.idea/
+.vscode/
+
+# ── Logs ─────────────────────────────────────────────────────
+*.log

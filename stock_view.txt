@@ -1,0 +1,7 @@
+SELECT ood.organization_name, 
+msi.segment1 || '-' || msi.segment2  || '-' || msi.segment3 || '-' || msi.segment4 || '-' || msi.segment5 Item_Code, msi.DESCRIPTION, 
+     mq.subinventory_code , mq.transaction_quantity on_hand
+ FROM apps.org_organization_definitions ood, apps.mtl_onhand_quantities mq, apps.mtl_system_items_b msi 
+ WHERE 1 = 1 AND mq.organization_id = msi.organization_id AND ood.organization_id = msi.organization_id 
+ AND mq.inventory_item_id = msi.inventory_item_id
+ and msi.ORGANIZATION_ID = 83 and mq.SUBINVENTORY_CODE = 'M9-FG'

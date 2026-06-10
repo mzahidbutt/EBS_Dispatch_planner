@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Dispatch Planner — Stock Ledger</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"/>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"/>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}"/>
+  <style>
+    .util-bar        { height: 6px; border-radius: 3px; background: #e9ecef; min-width: 80px; }
+    .util-bar-inner  { height: 100%; border-radius: 3px; }
+    .row-available   { background: #f0fff4 !important; }
+    .row-partial     { background: #fffbf0 !important; }
+    .row-consumed    { background: #fff5f5 !important; }
+    .kpi-val         { font-size: 1.6rem; font-weight: 700; line-height: 1.1; }
+    .kpi-label       { font-size: 0.78rem; color: #6c757d; }
+    .filter-btn.active { box-shadow: 0 0 0 2px #0d6efd; }
+    th.sortable      { cursor: pointer; user-select: none; white-space: nowrap; }
+    th.sortable:hover { background: #dee2e6; }
+    .sort-icon       { font-size: .7rem; opacity: .5; margin-left: 2px; }
+    #stockTable td   { vertical-align: middle; font-size: .88rem; }
+  </style>
+</head>
+<body>
+
+<!-- ── Navbar ──────────────────────────────────────────────────────────── -->
+<nav class="navbar navbar-dark dp-navbar px-4">
+  <span class="navbar-brand fw-bold fs-5">
+    <i class="bi bi-truck me-2"></i>Dispatch Planner Agent
+  </span>
+  <div class="d-flex gap-3 align-items-center">
+    <a href="{{ url_for('index') }}"    class="text-white-50 small text-decoration-none"><i class="bi bi-house me-1"></i>Data Fetch</a>
+    <a href="{{ url_for('dispatch') }}" class="text-white-50 small text-decoration-none"><i class="bi bi-bar-chart me-1"></i>Dashboard</a>
+    <a href="{{ url_for('allocate') }}" class="text-white-50 small text-decoration-none"><i class="bi bi-box-seam me-1"></i>Allocation</a>
+    <span class="text-white small fw-semibold"><i class="bi bi-boxes me-1"></i>Stock Ledger</span>
+  </div>
+</nav>
+
+<!-- ── Main ────────────────────────────────────────────────────────────── -->
+<div class="container-fluid py-4 px-4">
+
+  <!-- Flash -->
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}{% for category, message in messages %}
+    <div class="alert alert-{{ 'danger' if category=='error' else category }} alert-dismissible fade show dp-alert">
+      <i class="bi {{ 'bi-check-circle-fill' if category=='success' else 'bi-exclamation-triangle-fill' }} me-2"></i>
+      {{ message }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+    {% endfor %}{% endif %}
+  {% endwith %}
+
+  <!-- ── Page header ─────────────────────────────────────────────────── -->
+  <div class="d-flex align-items-center justify-content-between mb-4">
+    <div>
+      <h4 class="mb-0 fw-bold"><i class="bi bi-boxes me-2 text-primary"></i>Stock Ledger</h4>
+      <small class="text-muted">Original Oracle stock vs current available after allocations</small>
+    </div>
+    <div class="text-muted small"><i class="bi bi-clock me-1"></i>{{ now }}</div>
+  </div>
+
+  <!-- ── KPI Cards ───────────────────────────────────────────────────── -->
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-md-2">
+      <div class="card dp-card text-center py-3">
+        <div class="kpi-val text-primary">{{ "{:,}".format(summary.total_items) }}</div>
+        <div class="kpi-label">Total Lines</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-2">
+      <div class="card dp-card text-center py-3">
+        <div class="kpi-val text-success">{{ "{:,}".format(summary.available_items) }}</div>
+        <div class="kpi-label">Available</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-2">
+      <div class="card dp-card text-center py-3">
+        <div class="kpi-val text-warning">{{ "{:,}".format(summary.allocated_items) }}</div>
+        <div class="kpi-label">Partially/Fully Allocated</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-2">
+      <div class="card dp-card text-center py-3">
+        <div class="kpi-val text-danger">{{ "{:,}".format(summary.consumed_items) }}</div>
+        <div class="kpi-label">Fully Consumed</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-2">
+      <div class="card dp-card text-center py-3">
+        <div class="kpi-val text-secondary">{{ "{:,}".format(summary.total_allocated) }}</div>
+        <div class="kpi-label">Total Qty Allocated</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-2">
+      <div class="card dp-card text-center py-3">
+        <div class="kpi-val text-info">{{ summary.avg_util_pct }}%</div>
+        <div class="kpi-label">Avg Utilisation</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Overall utilisation bar ─────────────────────────────────────── -->
+  <div class="card dp-card mb-4">
+    <div class="card-body py-3">
+      <div class="d-flex justify-content-between mb-1">
+        <span class="small fw-semibold">Overall Stock Utilisation</span>
+        <span class="small text-muted">
+          {{ "{:,}".format(summary.total_allocated) }} allocated of
+          {{ "{:,}".format(summary.total_original) }} original
+        </span>
+      </div>
+      {% set util = (summary.total_allocated / summary.total_original * 100) | round(1) if summary.total_original > 0 else 0 %}
+      <div class="progress" style="height:14px; border-radius:7px;">
+        <div class="progress-bar {% if util >= 80 %}bg-danger{% elif util >= 40 %}bg-warning{% else %}bg-success{% endif %}"
+             style="width:{{ util }}%">
+          <span class="small px-1">{{ util }}%</span>
+        </div>
+      </div>
+      <div class="d-flex justify-content-between mt-1">
+        <small class="text-success">Remaining: {{ "{:,}".format(summary.total_current) }}</small>
+        <small class="text-danger">Allocated: {{ "{:,}".format(summary.total_allocated) }}</small>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Toolbar ─────────────────────────────────────────────────────── -->
+  <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+    <div class="input-group" style="max-width:300px;">
+      <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+      <input type="text" id="stockSearch" class="form-control" placeholder="Search item / description...">
+    </div>
+    <div class="btn-group ms-auto" role="group">
+      <button class="btn btn-sm btn-outline-secondary filter-btn active" data-filter="all">All</button>
+      <button class="btn btn-sm btn-outline-success filter-btn"  data-filter="available">Available</button>
+      <button class="btn btn-sm btn-outline-warning filter-btn"  data-filter="partial">Partial</button>
+      <button class="btn btn-sm btn-outline-danger filter-btn"   data-filter="consumed">Consumed</button>
+    </div>
+  </div>
+
+  <!-- ── Stock Table ─────────────────────────────────────────────────── -->
+  <div class="card dp-card">
+    <div class="card-body p-0">
+      {% if rows %}
+      <div class="table-responsive">
+        <table class="table table-hover mb-0" id="stockTable">
+          <thead class="table-light">
+            <tr>
+              <th class="sortable" data-col="0">Item Code <i class="bi bi-arrow-down-up sort-icon"></i></th>
+              <th class="sortable" data-col="1">Description <i class="bi bi-arrow-down-up sort-icon"></i></th>
+              <th>Organisation</th>
+              <th>Sub-Inv</th>
+              <th class="text-end sortable" data-col="4">Original<br><small class="text-muted fw-normal">(Oracle)</small> <i class="bi bi-arrow-down-up sort-icon"></i></th>
+              <th class="text-end sortable" data-col="5">Allocated <i class="bi bi-arrow-down-up sort-icon"></i></th>
+              <th class="text-end sortable" data-col="6">Remaining <i class="bi bi-arrow-down-up sort-icon"></i></th>
+              <th class="text-center" style="min-width:130px;">Utilisation</th>
+              <th>Allocated To</th>
+              <th class="text-center">Status</th>
+            </tr>
+          </thead>
+          <tbody id="stockBody">
+            {% for r in rows %}
+            <tr class="stock-row
+                {% if r.STATUS_CLASS == 'success' %}row-available
+                {% elif r.STATUS_CLASS == 'danger'  %}row-consumed
+                {% else %}row-partial{% endif %}"
+                data-status="{{ r.STATUS_CLASS }}"
+                data-search="{{ r.ITEM_CODE }} {{ r.DESCRIPTION }}">
+              <td class="fw-semibold font-monospace small">{{ r.ITEM_CODE }}</td>
+              <td>{{ r.DESCRIPTION }}</td>
+              <td class="text-muted small">{{ r.ORGANIZATION_NAME }}</td>
+              <td class="text-muted small">{{ r.SUBINVENTORY_CODE }}</td>
+              <td class="text-end">{{ "{:,}".format(r.ORIGINAL_ON_HAND) }}</td>
+              <td class="text-end {% if r.ALLOCATED > 0 %}text-danger fw-semibold{% endif %}">
+                {{ "{:,}".format(r.ALLOCATED) }}
+              </td>
+              <td class="text-end {% if r.ON_HAND <= 0 %}text-danger{% elif r.ON_HAND < r.ORIGINAL_ON_HAND %}text-warning{% else %}text-success{% endif %} fw-semibold">
+                {{ "{:,}".format(r.ON_HAND) }}
+              </td>
+              <td class="text-center">
+                <div class="util-bar mx-auto mb-1">
+                  <div class="util-bar-inner
+                    {% if r.UTIL_PCT >= 80 %}bg-danger
+                    {% elif r.UTIL_PCT >= 1 %}bg-warning
+                    {% else %}bg-success{% endif %}"
+                    style="width:{{ [r.UTIL_PCT, 100]|min }}%">
+                  </div>
+                </div>
+                <small class="fw-semibold">{{ r.UTIL_PCT }}%</small>
+              </td>
+              <td class="small text-muted">
+                {% if r.ALLOCATED_TO != '—' %}
+                  <i class="bi bi-tag me-1 text-primary"></i>{{ r.ALLOCATED_TO }}
+                {% else %}—{% endif %}
+              </td>
+              <td class="text-center">
+                <span class="badge bg-{{ r.STATUS_CLASS }}">{{ r.STATUS }}</span>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div class="px-3 py-2 text-muted small border-top">
+        Showing <span id="rowCount">{{ rows|length }}</span> of {{ rows|length }} lines
+      </div>
+      {% else %}
+      <div class="text-center text-muted py-5">
+        <i class="bi bi-inbox fs-1 d-block mb-2"></i>No stock records found.
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+</div><!-- /container -->
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+// ── Filter buttons ────────────────────────────────────────────────────────
+const filterMap = { available: 'success', partial: 'warning', consumed: 'danger' };
+
+document.querySelectorAll('.filter-btn').forEach(btn => {
+  btn.addEventListener('click', function () {
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    this.classList.add('active');
+    applyFilters();
+  });
+});
+
+// ── Search ────────────────────────────────────────────────────────────────
+document.getElementById('stockSearch').addEventListener('input', applyFilters);
+
+function applyFilters() {
+  const q      = document.getElementById('stockSearch').value.toLowerCase();
+  const active = document.querySelector('.filter-btn.active').dataset.filter;
+  let visible  = 0;
+
+  document.querySelectorAll('#stockBody .stock-row').forEach(row => {
+    const matchSearch = !q || (row.dataset.search || '').toLowerCase().includes(q);
+    const matchFilter = active === 'all' || row.dataset.status === filterMap[active];
+    const show = matchSearch && matchFilter;
+    row.style.display = show ? '' : 'none';
+    if (show) visible++;
+  });
+
+  document.getElementById('rowCount').textContent = visible;
+}
+
+// ── Sortable columns ──────────────────────────────────────────────────────
+let sortCol = -1, sortAsc = true;
+
+document.querySelectorAll('th.sortable').forEach(th => {
+  th.addEventListener('click', function () {
+    const col = parseInt(this.dataset.col);
+    if (sortCol === col) { sortAsc = !sortAsc; }
+    else { sortCol = col; sortAsc = true; }
+
+    const tbody = document.getElementById('stockBody');
+    const rows  = Array.from(tbody.querySelectorAll('.stock-row'));
+
+    rows.sort((a, b) => {
+      const av = a.cells[col]?.textContent.trim().replace(/,/g, '') || '';
+      const bv = b.cells[col]?.textContent.trim().replace(/,/g, '') || '';
+      const an = parseFloat(av), bn = parseFloat(bv);
+      const cmp = isNaN(an) || isNaN(bn)
+        ? av.localeCompare(bv)
+        : an - bn;
+      return sortAsc ? cmp : -cmp;
+    });
+
+    rows.forEach(r => tbody.appendChild(r));
+
+    // Update sort icons
+    document.querySelectorAll('th.sortable .sort-icon').forEach(ic => {
+      ic.className = 'bi bi-arrow-down-up sort-icon';
+    });
+    const icon = this.querySelector('.sort-icon');
+    if (icon) icon.className = `bi bi-arrow-${sortAsc ? 'up' : 'down'} sort-icon`;
+  });
+});
+</script>
+</body>
+</html>

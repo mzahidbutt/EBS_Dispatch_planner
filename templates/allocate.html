@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Dispatch Planner — Order Allocation</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"/>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"/>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}"/>
+  <style>
+    .alloc-badge-ready    { background: #198754; }
+    .alloc-badge-partial  { background: #fd7e14; }
+    .alloc-badge-low      { background: #dc3545; }
+    .fill-bar { height: 6px; border-radius: 3px; background: #e9ecef; }
+    .fill-bar-inner { height: 100%; border-radius: 3px; }
+    .table-allocated td, .table-allocated th { vertical-align: middle; }
+    .btn-reserve  { min-width: 90px; }
+    .btn-undo     { min-width: 90px; }
+    .section-title { font-size: 1.05rem; font-weight: 600; color: #2c3e50; border-bottom: 2px solid #dee2e6; padding-bottom: .4rem; margin-bottom: 1rem; }
+    .order-row.is-allocated { background: #f0fff4; }
+    /* Stock snapshot panel */
+    .snapshot-panel      { background: #f8f9fa; border-top: 2px solid #dee2e6; }
+    .snapshot-panel table { font-size: .82rem; }
+    .stock-orig  { color: #6c757d; }
+    .stock-alloc { color: #dc3545; font-weight: 600; }
+    .stock-rem   { font-weight: 600; }
+    .stock-rem.ok     { color: #198754; }
+    .stock-rem.warn   { color: #fd7e14; }
+    .stock-rem.danger { color: #dc3545; }
+    .will-alloc  { color: #0d6efd; font-weight: 600; }
+    .expand-btn  { cursor: pointer; color: #0d6efd; border: none; background: none; padding: 0; }
+    .expand-btn:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+
+<!-- ── Navbar ──────────────────────────────────────────────────────────── -->
+<nav class="navbar navbar-dark dp-navbar px-4">
+  <span class="navbar-brand fw-bold fs-5">
+    <i class="bi bi-truck me-2"></i>Dispatch Planner Agent
+  </span>
+  <div class="d-flex gap-3 align-items-center">
+    <a href="{{ url_for('index') }}" class="text-white-50 small text-decoration-none">
+      <i class="bi bi-house me-1"></i>Data Fetch
+    </a>
+    <a href="{{ url_for('dispatch') }}" class="text-white-50 small text-decoration-none">
+      <i class="bi bi-bar-chart me-1"></i>Dashboard
+    </a>
+    <a href="{{ url_for('stock') }}" class="text-white-50 small text-decoration-none">
+      <i class="bi bi-boxes me-1"></i>Stock Ledger
+    </a>
+    <span class="text-white small fw-semibold">
+      <i class="bi bi-box-seam me-1"></i>Allocation
+    </span>
+  </div>
+</nav>
+
+<!-- ── Main ────────────────────────────────────────────────────────────── -->
+<div class="container-fluid py-4 px-4">
+
+  <!-- Flash messages -->
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      {% for category, message in messages %}
+      <div class="alert alert-{{ 'danger' if category == 'error' else category }} alert-dismissible fade show dp-alert" role="alert">
+        <i class="bi {{ 'bi-check-circle-fill' if category == 'success' else ('bi-exclamation-triangle-fill' if category in ['warning','danger'] else 'bi-info-circle-fill') }} me-2"></i>
+        {{ message }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+      </div>
+      {% endfor %}
+    {% endif %}
+  {% endwith %}
+
+  <!-- ── Toast notification ──────────────────────────────────────────── -->
+  <div class="position-fixed top-0 end-0 p-3" style="z-index:9999">
+    <div id="allocToast" class="toast align-items-center border-0" role="alert">
+      <div class="d-flex">
+        <div class="toast-body fw-semibold" id="allocToastMsg"></div>
+        <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Page header ─────────────────────────────────────────────────── -->
+  <div class="d-flex align-items-center justify-content-between mb-4">
+    <div>
+      <h4 class="mb-0 fw-bold"><i class="bi bi-box-seam me-2 text-primary"></i>Order Stock Allocation</h4>
+      <small class="text-muted">Reserve stock to orders. Changes apply to local stock file only.</small>
+    </div>
+    <div class="text-muted small"><i class="bi bi-clock me-1"></i>{{ now }}</div>
+  </div>
+
+  <!-- ── Summary KPIs ────────────────────────────────────────────────── -->
+  {% set total_orders = orders | length %}
+  {% set allocated_count = orders | selectattr('IS_ALLOCATED') | list | length %}
+  {% set available_count = total_orders - allocated_count %}
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+      <div class="card dp-card text-center py-3">
+        <div class="fs-2 fw-bold text-primary">{{ total_orders }}</div>
+        <div class="text-muted small">Orders with Stock</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card dp-card text-center py-3">
+        <div class="fs-2 fw-bold text-success">{{ allocated_count }}</div>
+        <div class="text-muted small">Allocated</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card dp-card text-center py-3">
+        <div class="fs-2 fw-bold text-warning">{{ available_count }}</div>
+        <div class="text-muted small">Pending Allocation</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card dp-card text-center py-3">
+        <div class="fs-2 fw-bold text-secondary">{{ allocations | length }}</div>
+        <div class="text-muted small">Allocation Records</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Search bar ──────────────────────────────────────────────────── -->
+  <div class="mb-3">
+    <div class="input-group" style="max-width:340px;">
+      <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+      <input type="text" id="orderSearch" class="form-control" placeholder="Search order / account...">
+    </div>
+  </div>
+
+  <!-- ════════════════════════════════════════════════════════════════════
+       SECTION 1 — Available Orders
+  ═══════════════════════════════════════════════════════════════════════ -->
+  <div class="card dp-card mb-4">
+    <div class="card-header dp-card-header">
+      <i class="bi bi-list-check me-2"></i>Orders Available for Allocation
+      <span class="badge bg-warning text-dark ms-2">{{ available_count }}</span>
+    </div>
+    <div class="card-body p-0">
+      {% if orders %}
+      <div class="table-responsive">
+        <table class="table table-hover mb-0 table-allocated" id="ordersTable">
+          <thead class="table-light">
+            <tr>
+              <th>Order No.</th>
+              <th>Account</th>
+              <th>Ordered Date</th>
+              <th class="text-center">Lines</th>
+              <th class="text-center">Lines w/ Stock</th>
+              <th class="text-end">Order Qty</th>
+              <th class="text-end">On Hand</th>
+              <th class="text-center" style="width:120px;">Fill %</th>
+              <th class="text-center">Status</th>
+              <th class="text-center">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for o in orders %}
+            {% if not o.IS_ALLOCATED %}
+            {% set snap_id = "snap-" ~ o.ORDER_NUMBER | replace(" ", "_") %}
+            <tr class="order-row" data-order="{{ o.ORDER_NUMBER }}" data-search="{{ o.ORDER_NUMBER }} {{ o.ACCOUNT_NAME | default('') }}">
+              <td class="fw-semibold">
+                {{ o.ORDER_NUMBER }}
+                {% set lines = order_lines_map.get(o.ORDER_NUMBER, []) %}
+                {% if lines %}
+                <button class="expand-btn ms-1" onclick="toggleSnap('{{ snap_id }}')" title="View stock detail">
+                  <i class="bi bi-chevron-down small" id="icon-{{ snap_id }}"></i>
+                </button>
+                {% endif %}
+              </td>
+              <td>{{ o.ACCOUNT_NAME | default('—') }}</td>
+              <td>{{ o.ORDERED_DATE | default('—') }}</td>
+              <td class="text-center">{{ o.LINE_COUNT }}</td>
+              <td class="text-center">
+                <span class="badge bg-success">{{ o.LINES_WITH_STOCK }}</span>
+              </td>
+              <td class="text-end">{{ "{:,}".format(o.TOTAL_ORDER_QTY) }}</td>
+              <td class="text-end">{{ "{:,}".format(o.TOTAL_ON_HAND) }}</td>
+              <td class="text-center">
+                <div class="fill-bar mb-1">
+                  <div class="fill-bar-inner {% if o.FILL_PCT >= 100 %}bg-success{% elif o.FILL_PCT >= 50 %}bg-warning{% else %}bg-danger{% endif %}"
+                       style="width:{{ o.FILL_PCT }}%"></div>
+                </div>
+                <small class="fw-semibold">{{ o.FILL_PCT }}%</small>
+              </td>
+              <td class="text-center">
+                {% if o.FILL_PCT >= 100 %}
+                  <span class="badge alloc-badge-ready">Ready</span>
+                {% elif o.FILL_PCT >= 50 %}
+                  <span class="badge alloc-badge-partial">Partial</span>
+                {% else %}
+                  <span class="badge alloc-badge-low">Low</span>
+                {% endif %}
+              </td>
+              <td class="text-center">
+                <button class="btn btn-sm btn-primary btn-reserve"
+                        onclick="reserveOrder('{{ o.ORDER_NUMBER }}', this)">
+                  <i class="bi bi-box-arrow-in-down me-1"></i>Reserve
+                </button>
+              </td>
+            </tr>
+            <!-- ── Per-item stock snapshot (collapsed by default) ── -->
+            {% set lines = order_lines_map.get(o.ORDER_NUMBER, []) %}
+            {% if lines %}
+            <tr id="{{ snap_id }}" style="display:none;">
+              <td colspan="10" class="p-0 snapshot-panel">
+                <div class="px-4 py-2">
+                  <div class="small fw-semibold text-muted mb-2">
+                    <i class="bi bi-info-circle me-1"></i>
+                    Stock preview for Order {{ o.ORDER_NUMBER }} — what will happen when you click Reserve
+                  </div>
+                  <table class="table table-sm mb-0">
+                    <thead>
+                      <tr class="text-muted" style="font-size:.8rem;">
+                        <th>Item Code</th>
+                        <th>Description</th>
+                        <th class="text-end">Order Qty</th>
+                        <th class="text-end stock-orig">Original Stock<br><small>(Oracle)</small></th>
+                        <th class="text-end stock-alloc">Already Allocated</th>
+                        <th class="text-end">Remaining Now</th>
+                        <th class="text-end will-alloc">Will Allocate</th>
+                        <th class="text-center">Result</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {% for line in lines %}
+                      {% set snap = stock_snapshot.get(line.item_code, {}) %}
+                      {% set orig     = snap.get('original', 0) %}
+                      {% set curr     = snap.get('current', 0) %}
+                      {% set alloc    = snap.get('allocated', 0) %}
+                      {% set will_get = [curr, line.order_qty] | min %}
+                      <tr>
+                        <td class="font-monospace small">{{ line.item_code }}</td>
+                        <td class="small">{{ line.description }}</td>
+                        <td class="text-end">{{ "{:,}".format(line.order_qty) }}</td>
+                        <td class="text-end stock-orig">{{ "{:,}".format(orig) }}</td>
+                        <td class="text-end stock-alloc">
+                          {% if alloc > 0 %}{{ "{:,}".format(alloc) }}{% else %}—{% endif %}
+                        </td>
+                        <td class="text-end stock-rem {% if curr <= 0 %}danger{% elif curr < line.order_qty %}warn{% else %}ok{% endif %}">
+                          {{ "{:,}".format(curr) }}
+                        </td>
+                        <td class="text-end will-alloc">
+                          {% if will_get > 0 %}{{ "{:,}".format(will_get) }}{% else %}<span class="text-danger">0</span>{% endif %}
+                        </td>
+                        <td class="text-center">
+                          {% if will_get >= line.order_qty %}
+                            <span class="badge bg-success">✓ Full</span>
+                          {% elif will_get > 0 %}
+                            <span class="badge bg-warning">⚠ Partial</span>
+                          {% else %}
+                            <span class="badge bg-danger">✗ No Stock</span>
+                          {% endif %}
+                        </td>
+                      </tr>
+                      {% endfor %}
+                    </tbody>
+                  </table>
+                </div>
+              </td>
+            </tr>
+            {% endif %}
+            {% endif %}
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="text-center text-muted py-5">
+        <i class="bi bi-inbox fs-1 d-block mb-2"></i>
+        No orders with available stock found.
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- ════════════════════════════════════════════════════════════════════
+       SECTION 2 — Allocated Orders
+  ═══════════════════════════════════════════════════════════════════════ -->
+  <div class="card dp-card">
+    <div class="card-header dp-card-header d-flex align-items-center justify-content-between">
+      <span>
+        <i class="bi bi-check2-circle me-2"></i>Allocated Orders
+        <span class="badge bg-success ms-2">{{ allocated_count }}</span>
+      </span>
+      {% if allocated_count > 0 %}
+      <button class="btn btn-sm btn-outline-light"
+              onclick="clearAllAllocations(this)"
+              title="Clear all allocations and restore stock">
+        <i class="bi bi-x-circle me-1"></i>Clear All Allocations
+      </button>
+      {% endif %}
+    </div>
+    <div class="card-body p-0">
+      {% set allocated_orders = orders | selectattr('IS_ALLOCATED') | list %}
+      {% if allocated_orders %}
+      <div class="table-responsive">
+        <table class="table table-hover mb-0 table-allocated">
+          <thead class="table-light">
+            <tr>
+              <th>Order No.</th>
+              <th>Account</th>
+              <th>Ordered Date</th>
+              <th class="text-center">Items Allocated</th>
+              <th class="text-center">Fill %</th>
+              <th>Allocated At</th>
+              <th class="text-center">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for o in allocated_orders %}
+            {% set summary = allocated_summaries.get(o.ORDER_NUMBER, []) %}
+            <tr class="order-row is-allocated">
+              <td class="fw-semibold">{{ o.ORDER_NUMBER }}</td>
+              <td>{{ o.ACCOUNT_NAME | default('—') }}</td>
+              <td>{{ o.ORDERED_DATE | default('—') }}</td>
+              <td class="text-center">
+                <span class="badge bg-success">{{ summary | length }}</span>
+                {% if summary %}
+                <a href="#" class="ms-1 small text-decoration-none"
+                   data-bs-toggle="collapse"
+                   data-bs-target="#detail-{{ o.ORDER_NUMBER | replace(' ', '_') }}">
+                  <i class="bi bi-chevron-down"></i>
+                </a>
+                {% endif %}
+              </td>
+              <td class="text-center">
+                <div class="fill-bar mb-1">
+                  <div class="fill-bar-inner {% if o.FILL_PCT >= 100 %}bg-success{% elif o.FILL_PCT >= 50 %}bg-warning{% else %}bg-danger{% endif %}"
+                       style="width:{{ o.FILL_PCT }}%"></div>
+                </div>
+                <small class="fw-semibold">{{ o.FILL_PCT }}%</small>
+              </td>
+              <td>
+                {% if summary %}
+                  {{ summary[0].ALLOCATED_AT }}
+                {% else %}—{% endif %}
+              </td>
+              <td class="text-center">
+                <button class="btn btn-sm btn-outline-danger btn-undo"
+                        onclick="undoOrder('{{ o.ORDER_NUMBER }}', this)">
+                  <i class="bi bi-arrow-counterclockwise me-1"></i>Undo
+                </button>
+              </td>
+            </tr>
+            <!-- Collapsible detail row -->
+            {% if summary %}
+            <tr class="collapse" id="detail-{{ o.ORDER_NUMBER | replace(' ', '_') }}">
+              <td colspan="7" class="bg-light p-0">
+                <table class="table table-sm mb-0 ms-4" style="width:calc(100% - 2rem)">
+                  <thead>
+                    <tr class="text-muted small">
+                      <th>Item Code</th>
+                      <th class="text-end">Allocated Qty</th>
+                      <th>Allocated At</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for line in summary %}
+                    <tr>
+                      <td>{{ line.ITEM_CODE }}</td>
+                      <td class="text-end fw-semibold">{{ "{:,}".format(line.ALLOCATED_QTY | int) }}</td>
+                      <td class="text-muted small">{{ line.ALLOCATED_AT }}</td>
+                    </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </td>
+            </tr>
+            {% endif %}
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="text-center text-muted py-5">
+        <i class="bi bi-box fs-1 d-block mb-2"></i>
+        No orders allocated yet.
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+</div><!-- /container -->
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+// ── Toast helper ──────────────────────────────────────────────────────────
+function showToast(msg, type) {
+  const el = document.getElementById('allocToast');
+  const msgEl = document.getElementById('allocToastMsg');
+  el.className = 'toast align-items-center border-0 text-bg-' + (type || 'success');
+  msgEl.textContent = msg;
+  bootstrap.Toast.getOrCreateInstance(el, { delay: 3500 }).show();
+}
+
+// ── Reserve an order ──────────────────────────────────────────────────────
+function reserveOrder(orderNumber, btn) {
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Reserving...';
+
+  fetch('/api/allocate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ order_number: orderNumber })
+  })
+  .then(r => r.json())
+  .then(data => {
+    if (data.ok) {
+      const toastType = data.partial ? 'warning' : 'success';
+      showToast(data.message, toastType);
+      setTimeout(() => location.reload(), data.partial ? 2200 : 1200);
+    } else {
+      showToast(data.message, 'danger');
+      btn.disabled = false;
+      btn.innerHTML = '<i class="bi bi-box-arrow-in-down me-1"></i>Reserve';
+    }
+  })
+  .catch(() => {
+    showToast('Network error. Please try again.', 'danger');
+    btn.disabled = false;
+    btn.innerHTML = '<i class="bi bi-box-arrow-in-down me-1"></i>Reserve';
+  });
+}
+
+// ── Undo an allocation ────────────────────────────────────────────────────
+function undoOrder(orderNumber, btn) {
+  if (!confirm(`Undo allocation for order ${orderNumber}? Stock will be restored.`)) return;
+
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Undoing...';
+
+  fetch('/api/deallocate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ order_number: orderNumber })
+  })
+  .then(r => r.json())
+  .then(data => {
+    if (data.ok) {
+      showToast(data.message, 'success');
+      setTimeout(() => location.reload(), 1200);
+    } else {
+      showToast(data.message, 'danger');
+      btn.disabled = false;
+      btn.innerHTML = '<i class="bi bi-arrow-counterclockwise me-1"></i>Undo';
+    }
+  })
+  .catch(() => {
+    showToast('Network error. Please try again.', 'danger');
+    btn.disabled = false;
+    btn.innerHTML = '<i class="bi bi-arrow-counterclockwise me-1"></i>Undo';
+  });
+}
+
+// ── Clear all allocations ─────────────────────────────────────────────────
+function clearAllAllocations(btn) {
+  if (!confirm('Clear ALL allocations? Stock will be fully restored to current file values.')) return;
+
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Clearing...';
+
+  fetch('/api/clear-allocations', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+  })
+  .then(r => r.json())
+  .then(data => {
+    if (data.ok) {
+      showToast(data.message, 'success');
+      setTimeout(() => location.reload(), 1200);
+    } else {
+      showToast(data.message || 'Failed to clear allocations.', 'danger');
+      btn.disabled = false;
+      btn.innerHTML = '<i class="bi bi-x-circle me-1"></i>Clear All Allocations';
+    }
+  })
+  .catch(() => {
+    showToast('Network error. Please try again.', 'danger');
+    btn.disabled = false;
+    btn.innerHTML = '<i class="bi bi-x-circle me-1"></i>Clear All Allocations';
+  });
+}
+
+// ── Toggle stock snapshot panel ───────────────────────────────────────────
+function toggleSnap(id) {
+  const row  = document.getElementById(id);
+  const icon = document.getElementById('icon-' + id);
+  if (!row) return;
+  const visible = row.style.display !== 'none';
+  row.style.display = visible ? 'none' : '';
+  if (icon) icon.className = visible ? 'bi bi-chevron-down small' : 'bi bi-chevron-up small';
+}
+
+// ── Search filter ─────────────────────────────────────────────────────────
+document.getElementById('orderSearch').addEventListener('input', function () {
+  const q = this.value.toLowerCase();
+  document.querySelectorAll('#ordersTable .order-row').forEach(row => {
+    const text = (row.dataset.search || '').toLowerCase();
+    row.style.display = text.includes(q) ? '' : 'none';
+  });
+});
+</script>
+</body>
+</html>

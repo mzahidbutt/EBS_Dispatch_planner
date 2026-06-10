@@ -1,0 +1,1100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Dispatch Planner — Dashboard</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"/>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"/>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}"/>
+</head>
+<body>
+
+<!-- ── Navbar ────────────────────────────────────────────────────────────── -->
+<nav class="navbar navbar-dark dp-navbar px-4">
+  <span class="navbar-brand fw-bold fs-5">
+    <i class="bi bi-truck me-2"></i>Dispatch Planner — Dashboard
+  </span>
+  <div class="d-flex align-items-center gap-3">
+    <span class="text-white-50 small d-none d-md-inline">
+      <i class="bi bi-calendar3 me-1"></i>{{ now }}
+    </span>
+    <a href="{{ url_for('stock') }}" class="text-white-50 small text-decoration-none d-none d-md-inline">
+      <i class="bi bi-boxes me-1"></i>Stock Ledger
+    </a>
+    <a href="{{ url_for('allocate') }}" class="text-white-50 small text-decoration-none d-none d-md-inline">
+      <i class="bi bi-box-seam me-1"></i>Allocation
+    </a>
+    <a href="/" class="btn btn-outline-light btn-sm">
+      <i class="bi bi-arrow-left me-1"></i>Back to Fetch
+    </a>
+  </div>
+</nav>
+
+<div class="container-fluid px-4 py-4">
+
+  <!-- Flash messages -->
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      {% for category, message in messages %}
+      <div class="alert alert-{{ 'danger' if category == 'error' else category }} alert-dismissible fade show dp-alert" role="alert">
+        <i class="bi {{ 'bi-check-circle-fill' if category == 'success' else 'bi-exclamation-triangle-fill' }} me-2"></i>
+        {{ message }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+      </div>
+      {% endfor %}
+    {% endif %}
+  {% endwith %}
+
+  {% if not summary %}
+  <!-- ── No Data State ─────────────────────────────────────────────────── -->
+  <div class="row justify-content-center mt-5">
+    <div class="col-md-6 text-center">
+      <div class="card dp-card p-5">
+        <i class="bi bi-inbox fs-1 text-secondary mb-3"></i>
+        <h5 class="fw-bold">No Data Available</h5>
+        <p class="text-muted">Please fetch Orders and Stock data first, then return here.</p>
+        <a href="/" class="btn dp-btn-primary mt-2">
+          <i class="bi bi-arrow-left me-2"></i>Go to Data Fetch
+        </a>
+      </div>
+    </div>
+  </div>
+
+  {% else %}
+
+  <!-- ══════════════════════════════════════════════════════════════════════
+       ROW 1 — KPI Cards
+  ══════════════════════════════════════════════════════════════════════ -->
+  <div class="row g-3 mb-4">
+
+    <div class="col-6 col-md-4 col-lg-2">
+      <div class="card dp-kpi-card h-100">
+        <div class="card-body text-center py-3">
+          <div class="dp-kpi-icon text-primary"><i class="bi bi-list-ol"></i></div>
+          <div class="dp-kpi-value">{{ summary.total_orders }}</div>
+          <div class="dp-kpi-label">Total Orders</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-6 col-md-4 col-lg-2">
+      <div class="card dp-kpi-card dp-kpi-green h-100">
+        <div class="card-body text-center py-3">
+          <div class="dp-kpi-icon text-success"><i class="bi bi-check-circle-fill"></i></div>
+          <div class="dp-kpi-value text-success">{{ summary.fully_filled }}</div>
+          <div class="dp-kpi-label">Fully Fillable</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-6 col-md-4 col-lg-2">
+      <div class="card dp-kpi-card dp-kpi-yellow h-100">
+        <div class="card-body text-center py-3">
+          <div class="dp-kpi-icon text-warning"><i class="bi bi-lightning-fill"></i></div>
+          <div class="dp-kpi-value text-warning">{{ summary.partial }}</div>
+          <div class="dp-kpi-label">Partial Fill</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-6 col-md-4 col-lg-2">
+      <div class="card dp-kpi-card dp-kpi-red h-100">
+        <div class="card-body text-center py-3">
+          <div class="dp-kpi-icon text-danger"><i class="bi bi-x-circle-fill"></i></div>
+          <div class="dp-kpi-value text-danger">{{ summary.no_stock }}</div>
+          <div class="dp-kpi-label">Low / No Stock</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-6 col-md-4 col-lg-2">
+      <div class="card dp-kpi-card h-100">
+        <div class="card-body text-center py-3">
+          <div class="dp-kpi-icon text-info"><i class="bi bi-percent"></i></div>
+          <div class="dp-kpi-value">{{ summary.avg_fill_pct }}%</div>
+          <div class="dp-kpi-label">Avg Fill Rate</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-6 col-md-4 col-lg-2">
+      <div class="card dp-kpi-card h-100">
+        <div class="card-body text-center py-3">
+          <div class="dp-kpi-icon text-secondary"><i class="bi bi-list-ul"></i></div>
+          <div class="dp-kpi-value">{{ summary.total_lines }}</div>
+          <div class="dp-kpi-label">Total Lines</div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /KPI row -->
+
+  <!-- ══════════════════════════════════════════════════════════════════════
+       ROW 2 — Fulfillment Distribution + Top Orders
+  ══════════════════════════════════════════════════════════════════════ -->
+  <div class="row g-4 mb-4">
+
+    <!-- Fulfillment Distribution -->
+    <div class="col-lg-4">
+      <div class="card dp-card h-100">
+        <div class="card-header dp-card-header">
+          <i class="bi bi-bar-chart-fill me-2"></i>Fulfillment Distribution
+        </div>
+        <div class="card-body d-flex flex-column justify-content-center gap-4 py-4">
+
+          {% for band in summary.bands %}
+          <div>
+            <div class="d-flex justify-content-between mb-1">
+              <span class="small fw-semibold
+                {% if band.color == 'success' %}text-success
+                {% elif band.color == 'warning' %}text-warning
+                {% else %}text-danger{% endif %}">
+                <i class="bi
+                  {% if band.color == 'success' %}bi-check-circle-fill
+                  {% elif band.color == 'warning' %}bi-lightning-fill
+                  {% else %}bi-x-circle-fill{% endif %} me-1"></i>
+                {{ band.label }}
+              </span>
+              <span class="small fw-bold">{{ band.count }} orders</span>
+            </div>
+            <div class="dp-pct-bar" style="height:14px;">
+              <div class="dp-pct-fill bg-{{ band.color }}"
+                   style="width:0%" data-target="{{ band.pct }}"></div>
+            </div>
+            <div class="text-end small text-muted mt-1">{{ band.pct }}%</div>
+          </div>
+          {% endfor %}
+
+          <hr class="my-1"/>
+          <div class="text-center">
+            <span class="small text-muted">
+              <i class="bi bi-info-circle me-1"></i>
+              Based on {{ summary.total_orders }} orders &middot; {{ summary.total_lines }} lines
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Top Orders Ready to Dispatch -->
+    <div class="col-lg-8">
+      <div class="card dp-card h-100">
+        <div class="card-header dp-card-header d-flex justify-content-between align-items-center">
+          <span><i class="bi bi-trophy-fill me-2"></i>Top Orders Ready to Dispatch</span>
+          <div class="btn-group btn-group-sm" role="group">
+            <input type="radio" class="btn-check" name="topN" id="top5"  value="5"  checked/>
+            <label class="btn btn-outline-light btn-sm" for="top5">Top 5</label>
+            <input type="radio" class="btn-check" name="topN" id="top10" value="10"/>
+            <label class="btn btn-outline-light btn-sm" for="top10">Top 10</label>
+            <input type="radio" class="btn-check" name="topN" id="top20" value="20"/>
+            <label class="btn btn-outline-light btn-sm" for="top20">Top 20</label>
+          </div>
+        </div>
+        <div class="card-body p-0">
+          <div class="table-responsive">
+            <table class="table table-hover dp-table mb-0" id="topOrdersTable">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Order Number</th>
+                  <th>Account Name</th>
+                  <th class="text-end">Order Qty</th>
+                  <th class="text-end">On Hand</th>
+                  <th style="min-width:140px;">Fill %</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for row in top_orders %}
+                <tr class="top-row" data-rank="{{ loop.index }}">
+                  <td class="text-muted small">{{ loop.index }}</td>
+                  <td class="fw-semibold">
+                    <a href="#allOrderLines" class="dp-order-link text-decoration-none"
+                       data-order="{{ row.ORDER_NUMBER }}"
+                       onclick="filterByOrder('{{ row.ORDER_NUMBER }}'); return false;">
+                      {{ row.ORDER_NUMBER }}
+                    </a>
+                  </td>
+                  <td>{{ row.ACCOUNT_NAME if row.ACCOUNT_NAME else '—' }}</td>
+                  <td class="text-end">{{ "{:,.0f}".format(row.TOTAL_ORDER_QTY) }}</td>
+                  <td class="text-end">{{ "{:,.0f}".format(row.TOTAL_ON_HAND) }}</td>
+                  <td>
+                    <div class="d-flex align-items-center gap-2">
+                      <div class="dp-pct-bar flex-grow-1" style="height:10px;">
+                        <div class="dp-pct-fill
+                          {% if row.FILL_PCT >= 100 %}bg-success
+                          {% elif row.FILL_PCT >= 50 %}bg-warning
+                          {% else %}bg-danger{% endif %}"
+                          style="width:{{ [row.FILL_PCT, 100] | min }}%">
+                        </div>
+                      </div>
+                      <span class="small fw-semibold" style="min-width:38px;">
+                        {{ row.FILL_PCT }}%
+                      </span>
+                    </div>
+                  </td>
+                  <td>
+                    {% if row.FILL_PCT >= 100 %}
+                      <span class="badge bg-success">
+                        <i class="bi bi-check-circle me-1"></i>Ready
+                      </span>
+                    {% elif row.FILL_PCT >= 50 %}
+                      <span class="badge bg-warning text-dark">
+                        <i class="bi bi-lightning me-1"></i>Partial
+                      </span>
+                    {% else %}
+                      <span class="badge bg-danger">
+                        <i class="bi bi-x-circle me-1"></i>Low Stock
+                      </span>
+                    {% endif %}
+                  </td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /row 2 -->
+
+  <!-- ══════════════════════════════════════════════════════════════════════
+       ROW 2b — Merge Group Builder
+  ══════════════════════════════════════════════════════════════════════ -->
+  <div class="row g-4 mb-4" id="mergeGroupSection">
+    <div class="col-12">
+      <div class="card dp-card">
+        <div class="card-header dp-card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+          <span><i class="bi bi-layers me-2"></i>Merge Group Builder</span>
+          <span class="badge bg-secondary" id="selectionBadge">0 orders selected</span>
+        </div>
+        <div class="card-body">
+          <div class="row g-3">
+
+            <!-- LEFT: Create group controls -->
+            <div class="col-lg-4">
+              <p class="text-muted small mb-2">
+                <i class="bi bi-info-circle me-1"></i>
+                Type order numbers <strong>or</strong> check rows below, enter a group name, then click <strong>Create Group</strong>.
+              </p>
+
+              <!-- Orders text input -->
+              <div class="mb-2">
+                <label class="form-label small fw-semibold mb-1">
+                  <i class="bi bi-card-list me-1"></i>Orders
+                  <span class="text-muted fw-normal">(comma separated)</span>
+                </label>
+                <textarea id="ordersTextInput" class="form-control form-control-sm"
+                          rows="2" placeholder="e.g. 660600312, 660600368, 660600278"
+                          style="font-family:monospace; font-size:12px; resize:vertical;"></textarea>
+                <div id="ordersTextFeedback" class="small text-danger mt-1" style="display:none;"></div>
+              </div>
+
+              <!-- Group name + create button -->
+              <div class="d-flex gap-2 mb-2 flex-wrap align-items-center">
+                <input type="text" id="groupNameInput" class="form-control form-control-sm"
+                       placeholder="Group name" maxlength="40" style="max-width:140px;"
+                       onkeydown="if(event.key==='Enter') createGroup()">
+                <button class="btn dp-btn-primary btn-sm px-3" onclick="createGroup()">
+                  <i class="bi bi-plus-lg me-1"></i>Create Group
+                </button>
+              </div>
+
+              <!-- Excel upload + utility buttons -->
+              <div class="d-flex gap-2 flex-wrap">
+                <input type="file" id="mergeExcelInput" accept=".xlsx,.xls"
+                       style="display:none;" onchange="parseUploadedExcel(this)">
+                <button class="btn btn-outline-success btn-sm"
+                        onclick="document.getElementById('mergeExcelInput').click()"
+                        title="Upload Excel with Merge_Group and Orders columns">
+                  <i class="bi bi-file-earmark-excel me-1"></i>Upload Excel
+                </button>
+                <button class="btn btn-outline-secondary btn-sm" onclick="clearSelection()">
+                  <i class="bi bi-x me-1"></i>Clear Selection
+                </button>
+                <button class="btn btn-outline-danger btn-sm" onclick="clearAllGroups()">
+                  <i class="bi bi-trash me-1"></i>Clear All Groups
+                </button>
+              </div>
+              <!-- Upload feedback -->
+              <div id="uploadFeedback" class="small mt-2" style="display:none;"></div>
+            </div>
+
+            <!-- RIGHT: Defined groups list + run button -->
+            <div class="col-lg-8">
+              <div id="groupsContainer" class="mb-3" style="min-height:48px;">
+                <span class="text-muted small"><i class="bi bi-info-circle me-1"></i>No groups defined yet. Select orders and create a group.</span>
+              </div>
+              <div class="d-flex align-items-center gap-3 flex-wrap mt-2">
+                <button id="btnRunMergedCheck"
+                        class="btn btn-lg px-4"
+                        style="background:#6d28d9; color:#fff; border:none; font-weight:700;"
+                        disabled
+                        title="Define at least one group to enable"
+                        onclick="submitMergedGroups()">
+                  <i class="bi bi-cpu me-2"></i>Run Merged Stock Check
+                </button>
+                
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </div>
+  </div><!-- /row 2b -->
+
+
+  <!-- ══════════════════════════════════════════════════════════════════════
+       ROW 2c — Merged Groups Results (Phase 3)
+  ══════════════════════════════════════════════════════════════════════ -->
+  <div id="mergedResultsSection" style="display:none;" class="mb-4">
+    <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+      <h6 class="fw-bold mb-0">
+        <i class="bi bi-cpu me-2 text-purple" style="color:#8b5cf6;"></i>
+        Merged Stock Check Results
+      </h6>
+      <div class="d-flex gap-2">
+        <button class="btn btn-success btn-sm" onclick="exportMergedResults()"
+                title="Download results as Excel — one sheet per group">
+          <i class="bi bi-file-earmark-excel me-1"></i>Export Excel
+        </button>
+        <button class="btn btn-outline-secondary btn-sm" onclick="clearMergedResults()">
+          <i class="bi bi-x me-1"></i>Clear Results
+        </button>
+      </div>
+    </div>
+    <div id="mergedResultsBody"></div>
+  </div>
+  <!-- ══════════════════════════════════════════════════════════════════════
+       ROW 3 — Full Order Detail Table
+  ══════════════════════════════════════════════════════════════════════ -->
+  <div class="row g-4" id="allOrderLines">
+    <div class="col-12">
+      <div class="card dp-card">
+        <div class="card-header dp-card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+          <span><i class="bi bi-table me-2"></i>All Order Lines Detail</span>
+          <div class="d-flex align-items-center gap-2">
+            <!-- Status filter -->
+            <select class="form-select form-select-sm dp-filter-select" id="statusFilter"
+                    onchange="filterTable()">
+              <option value="">All Statuses</option>
+              <option value="Ready">Ready</option>
+              <option value="Partial">Partial</option>
+              <option value="Low Stock">Low Stock</option>
+            </select>
+            <!-- Search -->
+            <div class="input-group input-group-sm" style="width:200px;">
+              <span class="input-group-text bg-transparent border-secondary">
+                <i class="bi bi-search text-white"></i>
+              </span>
+              <input type="text" id="searchDetail" class="form-control dp-search-input"
+                     placeholder="Search orders..." onkeyup="filterTable()"/>
+            </div>
+            <!-- Active order filter indicator -->
+            <span id="orderFilterBadge" class="badge bg-info text-dark d-none">
+              <i class="bi bi-funnel-fill me-1"></i>
+              <span id="orderFilterLabel"></span>
+              <a href="#" class="ms-1 text-dark text-decoration-none" onclick="clearOrderFilter(); return false;">
+                <i class="bi bi-x-circle"></i>
+              </a>
+            </span>
+            <!-- Row count -->
+            <span class="badge bg-secondary" id="rowCount"></span>
+            <!-- Export to Excel -->
+            <button class="btn btn-success btn-sm" onclick="exportToExcel()">
+              <i class="bi bi-file-earmark-excel me-1"></i>Export Excel
+            </button>
+          </div>
+        </div>
+        <div class="card-body p-0">
+          <div class="table-responsive" style="max-height: 480px; overflow-y:auto;">
+            <table class="table table-sm table-hover dp-table mb-0" id="detailTable">
+              <thead class="sticky-top">
+                <tr>
+                  <th style="width:36px;" class="text-center">
+                    <input type="checkbox" id="selectAll" class="form-check-input" title="Select all visible" onclick="toggleSelectAll(this)">
+                  </th>
+                  <th onclick="sortTable(1)" class="dp-sortable">Order # <i class="bi bi-arrow-down-up ms-1 small"></i></th>
+                  <th onclick="sortTable(2)" class="dp-sortable">Date <i class="bi bi-arrow-down-up ms-1 small"></i></th>
+                  <th>Account</th>
+                  <th onclick="sortTable(4)" class="dp-sortable">Item Code <i class="bi bi-arrow-down-up ms-1 small"></i></th>
+                  <th>Description</th>
+                  <th onclick="sortTable(6)" class="dp-sortable text-end">Ord Qty <i class="bi bi-arrow-down-up ms-1 small"></i></th>
+                  <th onclick="sortTable(7)" class="dp-sortable text-end">On Hand <i class="bi bi-arrow-down-up ms-1 small"></i></th>
+                  <th onclick="sortTable(8)" class="dp-sortable" style="min-width:120px;">Fill % <i class="bi bi-arrow-down-up ms-1 small"></i></th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="detailBody">
+                {% for row in all_orders %}
+                <tr class="detail-row
+                  {% if row.FILL_PCT >= 100 %}dp-row-ready
+                  {% elif row.FILL_PCT >= 50 %}dp-row-partial
+                  {% else %}dp-row-nostock{% endif %}">
+                  <td class="text-center" style="width:36px;">
+                    <input type="checkbox" class="row-check form-check-input" data-order="{{ row.ORDER_NUMBER }}">
+                  </td>
+                  <td class="fw-semibold">{{ row.ORDER_NUMBER }}</td>
+                  <td class="text-muted small">
+                    {{ row.ORDERED_DATE if row.ORDERED_DATE else '—' }}
+                  </td>
+                  <td class="small">{{ row.ACCOUNT_NAME if row.ACCOUNT_NAME else '—' }}</td>
+                  <td><code class="dp-item-code">{{ row.ITEM_CODE }}</code></td>
+                  <td class="small text-truncate" style="max-width:160px;" title="{{ row.DESCRIPTION if row.DESCRIPTION else '' }}">
+                    {{ row.DESCRIPTION if row.DESCRIPTION else '—' }}
+                  </td>
+                  <td class="text-end">{{ "{:,.0f}".format(row.ORDER_QTY) }}</td>
+                  <td class="text-end
+                    {% if row.STOCK_ON_HAND == 0 %}text-danger fw-semibold
+                    {% elif row.STOCK_ON_HAND >= row.ORDER_QTY %}text-success fw-semibold
+                    {% endif %}">
+                    {{ "{:,.0f}".format(row.STOCK_ON_HAND) }}
+                  </td>
+                  <td>
+                    <div class="d-flex align-items-center gap-1">
+                      <div class="dp-pct-bar flex-grow-1" style="height:8px;">
+                        <div class="dp-pct-fill
+                          {% if row.FILL_PCT >= 100 %}bg-success
+                          {% elif row.FILL_PCT >= 50 %}bg-warning
+                          {% else %}bg-danger{% endif %}"
+                          style="width:{{ [row.FILL_PCT, 100] | min }}%">
+                        </div>
+                      </div>
+                      <span class="small" style="min-width:36px;">{{ row.FILL_PCT }}%</span>
+                    </div>
+                  </td>
+                  <td>
+                    {% if row.FILL_PCT >= 100 %}
+                      <span class="badge bg-success">Ready</span>
+                    {% elif row.FILL_PCT >= 50 %}
+                      <span class="badge bg-warning text-dark">Partial</span>
+                    {% else %}
+                      <span class="badge bg-danger">Low Stock</span>
+                    {% endif %}
+                  </td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card-footer dp-card-footer text-muted small d-flex justify-content-between">
+          <span><i class="bi bi-info-circle me-1"></i>Showing <span id="visibleCount">{{ all_orders|length }}</span> of {{ all_orders|length }} lines</span>
+          <span>orders.xlsx + stock.xlsx &mdash; last run: {{ now }}</span>
+        </div>
+      </div>
+    </div>
+  </div><!-- /row 3 -->
+
+  {% endif %}
+</div><!-- /container -->
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script>
+// ── Animate progress bars on load ────────────────────────────────────────────
+window.addEventListener('load', () => {
+  document.querySelectorAll('.dp-pct-fill[data-target]').forEach(el => {
+    setTimeout(() => { el.style.width = el.dataset.target + '%'; }, 200);
+  });
+});
+
+// ── Top N toggle ─────────────────────────────────────────────────────────────
+document.querySelectorAll('input[name="topN"]').forEach(radio => {
+  radio.addEventListener('change', function () {
+    const n = parseInt(this.value);
+    document.querySelectorAll('.top-row').forEach(row => {
+      row.style.display = parseInt(row.dataset.rank) <= n ? '' : 'none';
+    });
+  });
+});
+// Default: show top 5
+document.querySelectorAll('.top-row').forEach(row => {
+  row.style.display = parseInt(row.dataset.rank) <= 5 ? '' : 'none';
+});
+
+// ── Sort state ────────────────────────────────────────────────────────────────
+let sortCol = -1, sortAsc = true;
+
+function sortTable(col) {
+  const tbody = document.getElementById('detailBody');
+  const rows  = Array.from(tbody.querySelectorAll('tr.detail-row'));
+  sortAsc = (sortCol === col) ? !sortAsc : true;
+  sortCol = col;
+
+  rows.sort((a, b) => {
+    const aVal = a.cells[col]?.textContent.trim() ?? '';
+    const bVal = b.cells[col]?.textContent.trim() ?? '';
+    const aNum = parseFloat(aVal.replace(/[,%]/g, ''));
+    const bNum = parseFloat(bVal.replace(/[,%]/g, ''));
+    if (!isNaN(aNum) && !isNaN(bNum)) {
+      return sortAsc ? aNum - bNum : bNum - aNum;
+    }
+    return sortAsc ? aVal.localeCompare(bVal) : bVal.localeCompare(aVal);
+  });
+
+  rows.forEach(r => tbody.appendChild(r));
+  updateRowCount();
+}
+
+// ── Filter/search ─────────────────────────────────────────────────────────────
+function filterTable() {
+  const query  = document.getElementById('searchDetail').value.toLowerCase();
+  const status = document.getElementById('statusFilter').value.toLowerCase();
+  let visible  = 0;
+
+  document.querySelectorAll('#detailBody tr.detail-row').forEach(row => {
+    const text      = row.textContent.toLowerCase();
+    const badgeText = row.querySelector('.badge')?.textContent.trim().toLowerCase() ?? '';
+    const matchQ    = query  === '' || text.includes(query);
+    const matchS    = status === '' || badgeText === status.toLowerCase();
+    row.style.display = (matchQ && matchS) ? '' : 'none';
+    if (matchQ && matchS) visible++;
+  });
+
+  updateRowCount(visible);
+}
+
+function updateRowCount(n) {
+  const total   = document.querySelectorAll('#detailBody tr.detail-row').length;
+  const visible = (n !== undefined) ? n : total;
+  document.getElementById('visibleCount').textContent = visible;
+}
+
+// Initialise row count
+updateRowCount();
+
+// ── Filter by order number (from Top Orders link) ────────────────────────────
+let activeOrderFilter = null;
+
+function filterByOrder(orderNum) {
+  activeOrderFilter = orderNum;
+
+  // Reset other filters
+  document.getElementById('searchDetail').value = '';
+  document.getElementById('statusFilter').value = '';
+
+  // Show badge
+  document.getElementById('orderFilterLabel').textContent = 'Order ' + orderNum;
+  document.getElementById('orderFilterBadge').classList.remove('d-none');
+
+  let visible = 0;
+  document.querySelectorAll('#detailBody tr.detail-row').forEach(row => {
+    const match = row.cells[1].textContent.trim() === String(orderNum);
+    row.style.display = match ? '' : 'none';
+    if (match) visible++;
+  });
+  updateRowCount(visible);
+
+  // Scroll to section
+  document.getElementById('allOrderLines').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function clearOrderFilter() {
+  activeOrderFilter = null;
+  document.getElementById('orderFilterBadge').classList.add('d-none');
+  document.querySelectorAll('#detailBody tr.detail-row').forEach(row => {
+    row.style.display = '';
+  });
+  updateRowCount();
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// MERGE GROUP BUILDER
+// ══════════════════════════════════════════════════════════════════════════════
+
+// State
+let mergeGroups       = {};  // { "Merge 1": ["1001","1002"], ... }
+let lastMergedResult  = null;
+let groupColors  = {};  // { "Merge 1": "#3b82f6", ... }
+let colorIndex   = 0;
+const GROUP_PALETTE = [
+  '#3b82f6', '#22c55e', '#f59e0b',
+  '#ef4444', '#8b5cf6', '#06b6d4', '#ec4899',
+];
+
+// ── Get unique ORDER_NUMBERs from checked rows ────────────────────────────────
+function getSelectedOrderNumbers() {
+  const checked = document.querySelectorAll('#detailBody input.row-check:checked');
+  const orders  = new Set();
+  checked.forEach(cb => orders.add(cb.dataset.order.trim()));
+  return [...orders];
+}
+
+// ── Update "X orders selected" badge ─────────────────────────────────────────
+function updateSelectionBadge() {
+  const orders = getSelectedOrderNumbers();
+  const badge  = document.getElementById('selectionBadge');
+  badge.textContent = orders.length + ' order' + (orders.length !== 1 ? 's' : '') + ' selected';
+  badge.className   = orders.length > 0 ? 'badge bg-primary' : 'badge bg-secondary';
+}
+
+// ── Select / deselect all visible rows ───────────────────────────────────────
+function toggleSelectAll(master) {
+  document.querySelectorAll('#detailBody tr.detail-row').forEach(row => {
+    if (row.style.display === 'none') return;
+    const cb = row.querySelector('input.row-check');
+    if (cb) cb.checked = master.checked;
+  });
+  updateSelectionBadge();
+}
+
+// ── Clear all checkbox selections ────────────────────────────────────────────
+function clearSelection() {
+  document.querySelectorAll('#detailBody input.row-check').forEach(cb => cb.checked = false);
+  const sa = document.getElementById('selectAll');
+  if (sa) sa.checked = false;
+  updateSelectionBadge();
+}
+
+// ── Create a new group from current selection ─────────────────────────────────
+function parseTypedOrders() {
+  const raw = document.getElementById('ordersTextInput').value;
+  return raw.split(',')
+    .map(function(s) { return s.trim().replace(/\.0$/, ''); })
+    .filter(function(s) { return s.length > 0; });
+}
+
+function createGroup() {
+  const nameInput    = document.getElementById('groupNameInput');
+  const feedbackEl   = document.getElementById('ordersTextFeedback');
+  const name         = nameInput.value.trim();
+  const typedOrders  = parseTypedOrders();
+  const checkedOrders = getSelectedOrderNumbers();
+  const orders       = [...new Set([...typedOrders, ...checkedOrders])];
+
+  feedbackEl.style.display = 'none';
+
+  if (!name) {
+    nameInput.classList.add('is-invalid');
+    nameInput.focus();
+    setTimeout(() => nameInput.classList.remove('is-invalid'), 1500);
+    return;
+  }
+  if (orders.length === 0) {
+    feedbackEl.textContent = 'Enter order numbers above or check rows in the table below.';
+    feedbackEl.style.display = '';
+    setTimeout(() => { feedbackEl.style.display = 'none'; }, 3000);
+    return;
+  }
+
+  // Merge into existing group if name already exists
+  if (mergeGroups[name]) {
+    const existing = new Set(mergeGroups[name]);
+    orders.forEach(o => existing.add(o));
+    mergeGroups[name] = [...existing];
+  } else {
+    mergeGroups[name] = orders;
+    groupColors[name] = GROUP_PALETTE[colorIndex % GROUP_PALETTE.length];
+    colorIndex++;
+  }
+
+  renderGroups();
+  clearSelection();
+  document.getElementById('ordersTextInput').value = '';
+  document.getElementById('ordersTextFeedback').style.display = 'none';
+  nameInput.value       = '';
+  nameInput.placeholder = 'e.g. Merge ' + (Object.keys(mergeGroups).length + 1);
+}
+
+// ── Remove a single group ─────────────────────────────────────────────────────
+function removeGroup(name) {
+  delete mergeGroups[name];
+  delete groupColors[name];
+  renderGroups();
+}
+
+// ── Clear all groups ──────────────────────────────────────────────────────────
+function clearAllGroups() {
+  if (Object.keys(mergeGroups).length === 0) return;
+  if (!confirm('Remove all merge groups?')) return;
+  mergeGroups = {};
+  groupColors = {};
+  colorIndex  = 0;
+  renderGroups();
+}
+
+// ── Render groups panel ───────────────────────────────────────────────────────
+function renderGroups() {
+  const container = document.getElementById('groupsContainer');
+  const runBtn    = document.getElementById('btnRunMergedCheck');
+  const keys      = Object.keys(mergeGroups);
+
+  if (keys.length === 0) {
+    container.innerHTML = '<span class="text-muted small"><i class="bi bi-info-circle me-1"></i>No groups defined yet. Select orders and create a group.</span>';
+    runBtn.disabled = true;
+    runBtn.title    = 'Define at least one group to enable';
+    return;
+  }
+
+  let html = '<div class="d-flex flex-column gap-2">';
+  keys.forEach(name => {
+    const color  = groupColors[name];
+    const orders = mergeGroups[name];
+    html += `
+      <div class="d-flex align-items-center gap-2 px-3 py-2 rounded"
+           style="background:#12192a; border-left:3px solid ${color};">
+        <span class="fw-bold small" style="color:${color}; min-width:80px;">${escHtml(name)}</span>
+        <span class="text-muted small me-1">${orders.length} order${orders.length > 1 ? 's' : ''}:</span>
+        <div class="d-flex flex-wrap gap-1 flex-grow-1">
+          ${orders.map(o => `<span class="badge" style="background:#0d1117; border:1px solid ${color}; color:${color}; font-family:monospace;">${escHtml(o)}</span>`).join('')}
+        </div>
+        <button class="btn btn-sm btn-outline-danger" style="padding:1px 7px; font-size:11px;"
+                onclick="removeGroup('${escHtml(name)}')" title="Remove group">
+          <i class="bi bi-x-lg"></i>
+        </button>
+      </div>`;
+  });
+  html += '</div>';
+  container.innerHTML = html;
+
+  runBtn.disabled = false;
+  runBtn.title    = 'Run stock check for ' + keys.length + ' group' + (keys.length > 1 ? 's' : '');
+}
+
+// ── HTML escape helper ────────────────────────────────────────────────────────
+function escHtml(str) {
+  return String(str)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ── Submit merged groups to backend ──────────────────────────────────────────
+async function submitMergedGroups() {
+  const keys = Object.keys(mergeGroups);
+  if (keys.length === 0) return;
+
+  const btn = document.getElementById('btnRunMergedCheck');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Running...';
+
+  try {
+    const res  = await fetch('/dispatch/merged-groups', {
+      method : 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body   : JSON.stringify({ merge_groups: mergeGroups }),
+    });
+    const data = await res.json();
+    if (data.ok) {
+      renderMergedResults(data.result);
+    } else {
+      alert('Stock check error: ' + (data.message || 'Unknown error'));
+    }
+  } catch (err) {
+    alert('Network error: ' + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<i class="bi bi-cpu me-2"></i>Run Merged Stock Check';
+  }
+}
+
+function renderMergedResults(result) {
+  lastMergedResult = result;
+  const section = document.getElementById('mergedResultsSection');
+  const body    = document.getElementById('mergedResultsBody');
+  const groups  = result.groups || [];
+
+  if (!groups.length) {
+    body.innerHTML = '<div class="alert alert-warning">No groups returned from server.</div>';
+    section.style.display = '';
+    section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
+  }
+
+  const COLORS = ['#3b82f6','#22c55e','#f59e0b','#ef4444','#8b5cf6','#06b6d4','#ec4899'];
+  let html = '';
+
+  groups.forEach(function(grp, gi) {
+    const color   = COLORS[gi % COLORS.length];
+    const fillPct = grp.overall_fill_pct;
+    const fillCls = fillPct >= 100 ? 'success' : fillPct >= 50 ? 'warning' : 'danger';
+    const orderIds = grp.order_ids || [];
+    const items    = grp.items    || [];
+
+    let warnHtml = '';
+    (grp.warnings || []).forEach(function(w) {
+      warnHtml += '<div class="alert alert-warning py-1 px-3 mb-2 small">'
+                + '<i class="bi bi-exclamation-triangle me-1"></i>' + escHtml(w) + '</div>';
+    });
+
+    let thCols = orderIds.map(function(o) {
+      return '<th class="text-end small" style="min-width:80px;">' + escHtml(o) + '</th>';
+    }).join('');
+
+    let trRows = '';
+    items.forEach(function(item) {
+      const fp  = item.fill_pct;
+      const cls = fp >= 100 ? 'success' : fp >= 50 ? 'warning' : 'danger';
+      const barW = Math.min(fp, 100);
+      let allocCols = (item.per_order || []).map(function(po) {
+        return '<td class="text-end small">' + po.demand.toLocaleString() + '</td>';
+      }).join('');
+      trRows += '<tr>'
+        + '<td><code class="dp-item-code" style="font-size:11px;">' + escHtml(item.item_code) + '</code>'
+        + '<div class="text-muted" style="font-size:10px;max-width:160px;overflow:hidden;'
+        + 'white-space:nowrap;text-overflow:ellipsis;" title="' + escHtml(item.description) + '">'
+        + escHtml(item.description) + '</div></td>'
+        + '<td class="text-end fw-semibold">' + item.merged_qty.toLocaleString() + '</td>'
+        + '<td class="text-end ' + (item.stock === 0 ? 'text-danger' : item.stock >= item.merged_qty ? 'text-success' : '') + '">'
+        + item.stock.toLocaleString() + '</td>'
+        + '<td style="min-width:130px;"><div class="d-flex align-items-center gap-1">'
+        + '<div class="dp-pct-bar flex-grow-1" style="height:8px;">'
+        + '<div class="dp-pct-fill bg-' + cls + '" style="width:' + barW + '%"></div></div>'
+        + '<span class="small fw-bold text-' + cls + '" style="min-width:38px;">' + fp + '%</span></div></td>'
+        + allocCols + '</tr>';
+    });
+
+    html += '<div class="card dp-card mb-3">'
+      + '<div class="card-header dp-card-header d-flex align-items-center gap-3 flex-wrap">'
+      + '<span class="fw-bold" style="color:' + color + ';">' + escHtml(grp.name) + '</span>'
+      + '<span class="text-muted small">' + orderIds.map(escHtml).join(' &middot; ') + '</span>'
+      + '<span class="ms-auto d-flex align-items-center gap-2">'
+      + '<div class="dp-pct-bar" style="width:100px;height:10px;">'
+      + '<div class="dp-pct-fill bg-' + fillCls + '" style="width:' + Math.min(fillPct,100) + '%"></div></div>'
+      + '<span class="fw-bold text-' + fillCls + '">' + fillPct + '%</span>'
+      + '<span class="badge bg-' + fillCls + ' ms-1">'
+      + (fillPct >= 100 ? 'Ready' : fillPct >= 50 ? 'Partial' : 'Low Stock') + '</span>'
+      + '</span></div>'
+      + '<div class="card-body p-0">' + warnHtml
+      + (items.length === 0
+          ? '<div class="p-3 text-muted small">No matching order lines found.</div>'
+          : '<div class="table-responsive"><table class="table table-sm table-hover dp-table mb-0">'
+          + '<thead><tr>'
+          + '<th>Item Code / Description</th>'
+          + '<th class="text-end">Merged Demand</th>'
+          + '<th class="text-end">Stock</th>'
+          + '<th style="min-width:130px;">Fill %</th>'
+          + thCols + '</tr></thead>'
+          + '<tbody>' + trRows + '</tbody></table></div>'
+        )
+      + '</div></div>';
+  });
+
+  body.innerHTML = html;
+  section.style.display = '';
+  section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function clearMergedResults() {
+  document.getElementById('mergedResultsSection').style.display = 'none';
+  document.getElementById('mergedResultsBody').innerHTML = '';
+}
+
+// ── Wire checkboxes to update badge (event delegation) ───────────────────────
+document.getElementById('detailBody').addEventListener('change', function (e) {
+  if (e.target.classList.contains('row-check')) {
+    updateSelectionBadge();
+    // Uncheck selectAll master if any row is unchecked
+    const all     = document.querySelectorAll('#detailBody tr.detail-row:not([style*="none"]) input.row-check');
+    const checked = document.querySelectorAll('#detailBody tr.detail-row:not([style*="none"]) input.row-check:checked');
+    const sa = document.getElementById('selectAll');
+    if (sa) sa.checked = all.length > 0 && all.length === checked.length;
+  }
+});
+
+// ── Export visible rows to Excel ─────────────────────────────────────────────
+// ── Excel Upload → Auto-populate Merge Groups ────────────────────────────────
+function parseUploadedExcel(input) {
+  const feedback = document.getElementById('uploadFeedback');
+  const file     = input.files[0];
+  input.value    = '';
+
+  if (!file) return;
+
+  const showFeedback = (msg, type) => {
+    feedback.style.display = '';
+    feedback.className     = 'small mb-2 text-' + type;
+    feedback.innerHTML     = msg;
+  };
+
+  showFeedback('<i class="bi bi-hourglass-split me-1"></i>Reading file...', 'muted');
+
+  const reader = new FileReader();
+  reader.onload = function (e) {
+    try {
+      const data = new Uint8Array(e.target.result);
+      const wb   = XLSX.read(data, { type: 'array' });
+      const ws   = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+
+      if (!rows.length) {
+        showFeedback('<i class="bi bi-exclamation-triangle me-1"></i>File has no data rows.', 'warning');
+        return;
+      }
+
+      // Validate required columns (case-insensitive)
+      const cols   = Object.keys(rows[0]);
+      const colsLo = cols.map(c => c.trim().toLowerCase());
+      const hasGrp = colsLo.includes('merge_group');
+      const hasOrd = colsLo.includes('orders');
+
+      if (!hasGrp || !hasOrd) {
+        const missing = [!hasGrp && 'Merge_Group', !hasOrd && 'Orders'].filter(Boolean);
+        showFeedback(
+          '<i class="bi bi-x-circle me-1"></i>Missing column(s): <strong>' +
+          missing.join(', ') + '</strong>. File must have <code>Merge_Group</code> and <code>Orders</code>.',
+          'danger');
+        return;
+      }
+
+      const groupKey = cols.find(c => c.trim().toLowerCase() === 'merge_group');
+      const orderKey = cols.find(c => c.trim().toLowerCase() === 'orders');
+
+      // Parse rows into groups
+      const parsed  = {};
+      let   skipped = 0;
+      rows.forEach(function(row) {
+        var grp = String(row[groupKey] || '').trim();
+        var ord = String(row[orderKey] || '').trim().replace(/\.0$/, '');
+        if (!grp || !ord) { skipped++; return; }
+        var label = 'Merge ' + grp;
+        if (!parsed[label]) parsed[label] = [];
+        if (parsed[label].indexOf(ord) === -1) parsed[label].push(ord);
+      });
+
+      var groupCount = Object.keys(parsed).length;
+      if (groupCount === 0) {
+        showFeedback('<i class="bi bi-exclamation-triangle me-1"></i>No valid rows found.', 'warning');
+        return;
+      }
+
+      // Merge into existing mergeGroups state
+      var added = 0, merged = 0;
+      Object.keys(parsed).forEach(function(name) {
+        var orders = parsed[name];
+        if (mergeGroups[name]) {
+          var existing = mergeGroups[name];
+          orders.forEach(function(o) {
+            if (existing.indexOf(o) === -1) existing.push(o);
+          });
+          merged++;
+        } else {
+          mergeGroups[name] = orders;
+          groupColors[name] = GROUP_PALETTE[colorIndex % GROUP_PALETTE.length];
+          colorIndex++;
+          added++;
+        }
+      });
+
+      renderGroups();
+
+      var skipMsg = skipped ? ' (' + skipped + ' blank row' + (skipped > 1 ? 's' : '') + ' skipped)' : '';
+      showFeedback(
+        '<i class="bi bi-check-circle me-1"></i>Loaded <strong>' + groupCount +
+        ' group' + (groupCount > 1 ? 's' : '') + '</strong> from <em>' + escHtml(file.name) +
+        '</em> — ' + added + ' new, ' + merged + ' merged' + skipMsg + '.', 'success');
+
+    } catch (err) {
+      showFeedback('<i class="bi bi-x-circle me-1"></i>Could not read file: ' + escHtml(err.message), 'danger');
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+// ── Export visible rows to Excel ─────────────────────────────────────────────
+function exportToExcel() {
+  const headers = ['Order #','Date','Account','Item Code','Description','Ord Qty','On Hand','Fill %','Status'];
+  const rows = [];
+  document.querySelectorAll('#detailBody tr.detail-row').forEach(row => {
+    if (row.style.display === 'none') return;
+    rows.push([
+      row.cells[1].textContent.trim(), row.cells[2].textContent.trim(),
+      row.cells[3].textContent.trim(), row.cells[4].textContent.trim(),
+      row.cells[5].textContent.trim(),
+      parseFloat(row.cells[6].textContent.replace(/,/g,'')) || 0,
+      parseFloat(row.cells[7].textContent.replace(/,/g,'')) || 0,
+      parseFloat(row.cells[8].textContent.replace(/[,%]/g,'')) || 0,
+      row.cells[9].textContent.trim(),
+    ]);
+  });
+  const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+  ws['!cols'] = [12,12,28,16,30,10,10,10,12].map(w => ({wch: w}));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Dispatch Detail');
+  XLSX.writeFile(wb, 'dispatch_detail_export.xlsx');
+}
+// ── Export Merged Results to Excel ───────────────────────────────────────────
+function exportMergedResults() {
+  if (!lastMergedResult || !lastMergedResult.groups || !lastMergedResult.groups.length) {
+    alert('No results to export. Run the stock check first.');
+    return;
+  }
+
+  const wb = XLSX.utils.book_new();
+
+  lastMergedResult.groups.forEach(function(grp) {
+    const orderIds = grp.order_ids || [];
+    const items    = grp.items    || [];
+
+    // Build header row
+    const header = ['Item Code', 'Description', 'Merged Demand', 'Stock Available', 'Fill %'];
+    orderIds.forEach(function(o) { header.push(o); });
+
+    // Build data rows
+    const rows = [header];
+    items.forEach(function(item) {
+      const row = [
+        item.item_code,
+        item.description,
+        item.merged_qty,
+        item.stock,
+        item.fill_pct,
+      ];
+      (item.per_order || []).forEach(function(po) { row.push(po.demand); });
+      rows.push(row);
+    });
+
+    // Summary row
+    const totalDemand  = items.reduce(function(s,i){ return s + i.merged_qty; }, 0);
+    const totalStock   = items.reduce(function(s,i){ return s + i.stock; }, 0);
+    const summaryRow   = ['TOTAL', '', totalDemand, totalStock, grp.overall_fill_pct];
+    orderIds.forEach(function(o) {
+      var allocTotal = (items || []).reduce(function(s, item) {
+        var po = (item.per_order || []).find(function(p){ return p.order_id === o; });
+        return s + (po ? po.demand : 0);
+      }, 0);
+      summaryRow.push(allocTotal);
+    });
+    rows.push(summaryRow);
+
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+
+    // Column widths
+    const colWidths = [{ wch: 30 }, { wch: 35 }, { wch: 16 }, { wch: 16 }, { wch: 10 }];
+    orderIds.forEach(function() { colWidths.push({ wch: 16 }); });
+    ws['!cols'] = colWidths;
+
+    // Safe sheet name (max 31 chars, no special chars)
+    const sheetName = grp.name.replace(/[:\\\/\?\*\[\]]/g, '').substring(0, 31);
+    XLSX.utils.book_append_sheet(wb, ws, sheetName);
+  });
+
+  // Summary sheet — one row per group
+  const sumHeader = ['Group', 'Orders', 'Items', 'Overall Fill %', 'Status'];
+  const sumRows   = [sumHeader];
+  lastMergedResult.groups.forEach(function(grp) {
+    const fp = grp.overall_fill_pct;
+    sumRows.push([
+      grp.name,
+      (grp.order_ids || []).join(', '),
+      (grp.items || []).length,
+      fp,
+      fp >= 100 ? 'Ready' : fp >= 50 ? 'Partial' : 'Low Stock',
+    ]);
+  });
+  const sumWs = XLSX.utils.aoa_to_sheet(sumRows);
+  sumWs['!cols'] = [{ wch: 20 }, { wch: 50 }, { wch: 8 }, { wch: 14 }, { wch: 12 }];
+  XLSX.utils.book_append_sheet(wb, sumWs, 'Summary');
+
+  // Filename with today's date
+  const today    = new Date().toISOString().split('T')[0];
+  const filename = 'merged_stock_check_' + today + '.xlsx';
+  XLSX.writeFile(wb, filename);
+}
+
+</script>
+</body>
+</html>
